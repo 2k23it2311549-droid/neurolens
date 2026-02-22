@@ -1,0 +1,9 @@
+venv/
+__pycache__/
+*.pyc
+temp_files/
+.env
+uvicorn.log
+uvicorn2.log
+*.h5
+*.h5.pb
