@@ -17,12 +17,16 @@ except Exception as e:
 
 UPLOAD_FOLDER = "temp_files"
 # Ensure the upload directory exists at runtime
+import subprocess
 import os as _os
 _os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 @router.post("/detect-voice")
 async def detect_voice(file: UploadFile = File(...)):
     original_path = os.path.join(UPLOAD_FOLDER, file.filename or "recording.webm")
+    # Track files to delete after processing
+    paths_to_delete = [original_path]
+    old_path = original_path
 
     try:
         with open(original_path, "wb") as buffer:
@@ -30,6 +34,27 @@ async def detect_voice(file: UploadFile = File(...)):
 
         size = os.path.getsize(original_path)
         logger.info(f"Received audio: {file.filename} ({size} bytes)")
+
+        # If input isn't WAV, try to convert to WAV for better STT compatibility
+        if not original_path.lower().endswith('.wav'):
+            converted_path = os.path.splitext(original_path)[0] + ".wav"
+            if shutil.which('ffmpeg'):
+                logger.info(f"Converting audio to WAV: {original_path} -> {converted_path}")
+                result = subprocess.run(
+                    ['ffmpeg', '-y', '-i', original_path, '-ar', '16000', '-ac', '1', converted_path],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+                )
+                if result.returncode == 0 and _os.path.exists(converted_path):
+                    logger.info("Audio conversion successful.")
+                    if old_path:
+                        paths_to_delete.append(old_path)
+                    original_path = converted_path
+                    old_path = converted_path
+                    paths_to_delete.append(original_path)
+                else:
+                    logger.warning(f"Audio conversion failed: {result.stderr}")
+            else:
+                logger.warning("FFmpeg not found; skipping audio conversion to WAV.")
 
         # Defaults
         emotion = "neutral"
@@ -81,8 +106,10 @@ async def detect_voice(file: UploadFile = File(...)):
         return {"emotion": "neutral", "confidence": 0.5, "transcript": "", "crisis": False}
 
     finally:
-        if os.path.exists(original_path):
-            try:
-                os.remove(original_path)
-            except:
-                pass
+        # Clean up all temp files we touched
+        for p in paths_to_delete:
+            if os.path.exists(p):
+                try:
+                    os.remove(p)
+                except:
+                    pass

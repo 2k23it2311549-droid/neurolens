@@ -265,11 +265,25 @@ exports.saveVoiceEmotion = async (req, res) => {
       contentType: req.file.mimetype,
     });
 
-    const aiResponse = await axios.post(
-      `${AI_SERVICE_URL}/detect-voice`,
-      form,
-      { headers: form.getHeaders(), timeout: 60000 } // Increased to 60s
-    );
+    // Retry logic for AI service call to improve resilience
+    let aiResponse;
+    const maxRetries = 2;
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        aiResponse = await axios.post(
+          `${AI_SERVICE_URL}/detect-voice`,
+          form,
+          { headers: form.getHeaders(), timeout: 60000 } // Increased to 60s
+        );
+        break; // success
+      } catch (err) {
+        if (attempt === maxRetries) {
+          throw err; // rethrow after final attempt
+        }
+        // small delay before retry
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+    }
 
     const { emotion, confidence, transcript, crisis } = aiResponse.data;
 

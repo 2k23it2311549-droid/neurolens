@@ -1,0 +1,38 @@
+VSCode Quickstart: Gemini + Detection
+
+- Install dependencies
+  - Frontend: cd frontend && npm ci
+  - Backend:  cd backend  && npm ci
+
+- Start both servers (in parallel)
+  - Two terminals:
+    1) cd frontend && npm start
+    2) cd backend  && npm start
+  - Or run in one go (requires 'concurrently'):
+    npx concurrently "bash -lc 'cd frontend && npm start'" "bash -lc 'cd backend && npm start'"
+
+- Environment variables
+  - Windows PowerShell: $env:GEMINI_API_KEY="YOUR_KEY_HERE"
+  - Windows CMD: set GEMINI_API_KEY=YOUR_KEY_HERE
+  - Git Bash / WSL: export GEMINI_API_KEY=YOUR_KEY_HERE
+
+- Quick checks (from any shell)
+  - Chat endpoint (Gemini-backed):
+    curl -X POST http://localhost:5000/api/chat -H "Content-Type: application/json" -d '{"message":"Hello","history":[]}'
+  - Face emotion: POST to /emotion/save with multipart image
+  - Voice emotion: POST to /emotion/voice with multipart audio
+  - Text emotion: POST to /emotion/text with JSON body: {"text":"...")}
+
+- Linting and tests
+  - Frontend lint: cd frontend && npx eslint .
+  - Backend lint:  cd backend  && npx eslint .
+  - Frontend tests: cd frontend && npm test
+  - Backend tests:  cd backend  && npm test
+
+- Debugging in VS Code (optional)
+  - Create .vscode/launch.json and .vscode/tasks.json to run Backend/Frontend from VS Code.
+  - I can auto-generate these if you want; just say so.
+
+- Quick follow-ups
+  - If Gemini API key rotates, restart backend to pick up new key.
+  - Optional: add a lightweight smoke-test script and a CI job (GitHub Actions) to verify major paths on PRs.
