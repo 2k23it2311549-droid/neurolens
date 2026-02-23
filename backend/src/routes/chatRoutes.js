@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { protect } = require('../middleware/authMiddleware');
+const { getGeminiModel } = require('../lib/geminiClient');
 
 // Wellness system prompt — strict non-medical, supportive tone
 const SYSTEM_PROMPT = `You are NeuroBot, a compassionate, non-medical AI wellness companion integrated into the NeuroLens app.
@@ -32,17 +32,17 @@ Context: The user is using NeuroLens, an AI emotional wellness app that detects 
 
 Always be calm, warm, non-judgmental, and supportive. You are not a therapist — you are a caring wellness companion.`;
 
-// POST /api/chat
-router.post('/', protect, async (req, res) => {
+    // POST /api/chat
+    router.post('/', protect, async (req, res) => {
     const { message, history = [] } = req.body;
 
     if (!message || typeof message !== 'string') {
         return res.status(400).json({ success: false, error: 'Message is required' });
     }
 
-    let apiKey = process.env.GEMINI_API_KEY;
-
-    if (!apiKey) {
+    // Initialize Gemini model using the shared client
+    const geminiModel = getGeminiModel(SYSTEM_PROMPT);
+    if (!geminiModel) {
         return res.status(503).json({
             success: false,
             error: 'Gemini API key not configured. Please add GEMINI_API_KEY to backend .env',
@@ -50,13 +50,6 @@ router.post('/', protect, async (req, res) => {
     }
 
     try {
-        apiKey = apiKey.trim();
-        const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({
-            model: 'gemini-2.5-flash',
-            systemInstruction: SYSTEM_PROMPT,
-        });
-
         // Build conversation history (last 20 messages max for context window)
         const chatHistory = history
             .slice(-20) // last 20 messages
@@ -66,7 +59,7 @@ router.post('/', protect, async (req, res) => {
                 parts: [{ text: m.text }],
             }));
 
-        const chat = model.startChat({ history: chatHistory });
+        const chat = geminiModel.startChat({ history: chatHistory });
         const result = await chat.sendMessage(message);
         const response = result.response.text();
 

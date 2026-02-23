@@ -58,18 +58,23 @@ const Detection = () => {
     }, [mood]);
 
     const handleDetectionResult = (result, type, inputData = '') => {
-        if (result && result.data && result.data.emotion) {
-            if (result.crisis) setCrisisRedAlert(true);
+        // Normalize emotion data coming from different endpoints
+        // Endpoints return emotion inside data.data.emotion for all cases
+        const emotion = (result?.data?.data?.emotion) ?? null;
+        if (emotion || (result?.data?.emotion)) {
+            if (result?.crisis) setCrisisRedAlert(true);
 
-            const em = result.data.emotion.toLowerCase();
+            const em = (emotion ?? result?.data?.emotion).toLowerCase();
             const validEmotions = ['happy', 'neutral', 'sad', 'angry', 'fear', 'disgust', 'surprise'];
             setMood(validEmotions.includes(em) ? em : 'neutral');
 
-            const confVal = result.data.confidence || 0.5;
+            // Confidence may be nested inside data or at top level depending on endpoint
+            const confVal = (result?.data?.data?.confidence) ?? (result?.data?.confidence) ?? 0.5;
             setConfidence(confVal <= 1 ? Math.round(confVal * 100) : confVal);
 
             setSource(type);
-            if (type === 'voice' || type === 'text') setTranscript(result.transcript || inputData);
+            const transcriptVal = (result?.data?.transcript) ?? (result?.transcript) ?? inputData;
+            if (type === 'voice' || type === 'text') setTranscript(transcriptVal);
 
             setSaveStatus('saved');
             window.dispatchEvent(new CustomEvent('scan-saved'));

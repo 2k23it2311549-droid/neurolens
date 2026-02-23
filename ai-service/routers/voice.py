@@ -16,6 +16,9 @@ except Exception as e:
     classifier = None
 
 UPLOAD_FOLDER = "temp_files"
+# Ensure the upload directory exists at runtime
+import os as _os
+_os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 @router.post("/detect-voice")
 async def detect_voice(file: UploadFile = File(...)):
