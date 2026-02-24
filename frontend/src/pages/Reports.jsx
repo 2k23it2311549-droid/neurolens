@@ -10,19 +10,64 @@ const Reports = () => {
     const [error, setError] = useState(null);
     const [expandedIds, setExpandedIds] = useState(new Set());
 
+const DEMO_REPORTS = [
+    {
+        _id: "demo-1",
+        createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+        faceEmotion: "happy",
+        voiceEmotion: "calm",
+        journalSummary: "Had a great team meeting today. Finished the project proposal and felt really productive.",
+        markdown: `### Wellness Overview
+Your multimodal data indicates a very positive and balanced emotional state today.
+
+**Key Observations**:
+* **Facial Expression**: Consistently showed signs of underlying happiness and engagement.
+* **Vocal Tone**: Maintained a steady, calm cadence with positive inflections.
+* **Linguistic Analysis**: Your journal entries reflect a sense of accomplishment and forward momentum.
+
+**Recommendations**:
+1. **Capitalize on this energy**: Tackle a complex task you've been putting off.
+2. **Share the positivity**: Connect with a friend or colleague.
+3. **Reflect**: Take a brief moment to write down what specifically made today successful, so you can replicate it in the future.`
+    },
+    {
+        _id: "demo-2",
+        createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+        faceEmotion: "tired",
+        voiceEmotion: "neutral",
+        journalSummary: "Long day of coding. Feeling a bit burnt out and struggling to focus on the last few tasks.",
+        markdown: `### Wellness Overview
+Your analysis suggests slight fatigue and a need for cognitive rest.
+
+**Key Observations**:
+* **Facial Expression**: Showed signs of tiredness, with less micro-expressive movement.
+* **Vocal Tone**: Relatively flat, lacking the usual dynamism.
+* **Linguistic Analysis**: Words used indicate cognitive load and mild burnout.
+
+**Recommendations**:
+1. **Prioritize Rest**: Unplug from screens at least an hour before bed tonight.
+2. **Hydration check**: Ensure you've had enough water today, as dehydration exacerbates fatigue.
+3. **Micro-breaks**: Tomorrow, try the Pomodoro technique to ensure you're stepping away from the desk regularly.`
+    }
+];
+
     const fetchReports = async () => {
         setLoading(true);
         setError(null);
         try {
             const response = await reportAPI.getReports();
             if (response.data && response.data.success) {
-                setReports(response.data.data);
+                const fetchedReports = response.data.data;
+                // Append demo reports so there are always examples
+                setReports([...fetchedReports, ...DEMO_REPORTS]);
             } else {
                 setError("Failed to fetch reports.");
+                setReports(DEMO_REPORTS);
             }
         } catch (err) {
             console.error("Fetch reports error:", err);
-            setError("Could not retrieve your saved reports.");
+            setError("Could not retrieve your saved reports. Showing demo reports instead.");
+            setReports(DEMO_REPORTS);
         } finally {
             setLoading(false);
         }

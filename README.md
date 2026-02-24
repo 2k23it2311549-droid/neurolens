@@ -1,4 +1,5 @@
 # 🧠 NeuroLens
+**Made by Mohit Yadav**
 
 Multimodal AI-Powered Emotion Aware Wellness System
 
@@ -244,6 +245,7 @@ Planned features:
 * AI service runs on port 8000
 * Backend runs on port 5000
 * MongoDB connection required before starting backend
+* **IMPORTANT**: AI Service (Face Emotion Detection) MUST ALWAYS run on Python 3.10. Please ensure you remember to use Python 3.10 for the AI service.
 
 ---
 
@@ -254,7 +256,7 @@ Startup-Ready Scalable Design
 
 ---
 
-backend and ai-service by: Shreyank Yadav
+backend and ai-service by: Mohit Yadav
 Project: NeuroLens
 
 ---

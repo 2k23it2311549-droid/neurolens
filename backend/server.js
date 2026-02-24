@@ -1,3 +1,6 @@
+/**
+ * NeuroLens Backend - Developed by Mohit Yadav
+ */
 const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");

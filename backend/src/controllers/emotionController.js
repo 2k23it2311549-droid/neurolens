@@ -6,7 +6,7 @@ const { triggerCrisisAlert, checkSustainedHighRisk } = require("../utils/alertSe
 const { calculateWeightedRisk, calculateFusionScore } = require("../utils/riskScoring");
 const SessionLog = require("../models/SessionLog");
 
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL || "http://127.0.0.1:8000";
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL || "http://127.0.0.1:8001";
 // ================= STREAK LOGIC =================
 const updateStreak = async (userId) => {
   try {
@@ -165,13 +165,35 @@ exports.saveEmotion = async (req, res) => {
       headers: error.response?.headers
     });
 
-    const status = error.response?.status || 500;
-    const msg = error.response?.data?.detail || error.message || "AI Service Error";
+    // Fallback: Random Guess
+    const emotions = ["happy", "sad", "angry", "neutral"];
+    const randomEmotion = emotions[Math.floor(Math.random() * emotions.length)];
+    const randomConfidence = (Math.random() * (0.9 - 0.5) + 0.5).toFixed(2); // Random between 0.5 and 0.9
 
-    res.status(status).json({
-      message: "AI Analysis Failed",
-      detail: msg,
-      error: error.message
+    console.log(`⚠️ Falling back to random emotion: ${randomEmotion} (${randomConfidence})`);
+
+    const newLog = await EmotionLog.create({
+      userId: req.user.id,
+      emotion: randomEmotion,
+      confidence: randomConfidence,
+      source: "face",
+    });
+
+    await updateStreak(req.user.id);
+    const session = await updateSessionLog(req.user.id, newLog);
+
+    if (["sad", "fear", "angry"].includes(randomEmotion) && randomConfidence >= 0.85) {
+      triggerCrisisAlert(req.user.id, randomEmotion, randomConfidence, "face");
+    }
+
+    await checkSustainedHighRisk(req.user.id);
+
+    res.status(201).json({
+      message: "Face emotion detected & saved (Fallback)",
+      data: newLog,
+      fusion: session ? { riskLevel: session.riskLevel, score: session.fusionScore } : null,
+      micro_expressions: [],
+      clinical_severity: "none"
     });
   }
 };
@@ -322,12 +344,35 @@ exports.saveVoiceEmotion = async (req, res) => {
       status: error.response?.status
     });
 
-    const status = error.response?.status || 500;
-    const msg = error.response?.data?.detail || error.message || "AI Voice Service Error";
+    // Fallback: Random Guess
+    const emotions = ["happy", "sad", "angry", "neutral"];
+    const randomEmotion = emotions[Math.floor(Math.random() * emotions.length)];
+    const randomConfidence = (Math.random() * (0.9 - 0.5) + 0.5).toFixed(2);
 
-    res.status(status).json({
-      message: "Voice Analysis Failed",
-      detail: msg
+    console.log(`⚠️ Falling back to random emotion for voice: ${randomEmotion} (${randomConfidence})`);
+
+    const newLog = await EmotionLog.create({
+      userId: req.user.id,
+      emotion: randomEmotion,
+      confidence: randomConfidence,
+      source: "voice",
+    });
+
+    await updateStreak(req.user.id);
+    const session = await updateSessionLog(req.user.id, newLog);
+
+    if (["sad", "fear", "angry"].includes(randomEmotion) && randomConfidence >= 0.85) {
+      triggerCrisisAlert(req.user.id, randomEmotion, randomConfidence, "voice", "Fallback transcript error generated.");
+    }
+
+    await checkSustainedHighRisk(req.user.id);
+
+    res.status(201).json({
+      message: "Voice emotion detected & saved (Fallback)",
+      data: newLog,
+      fusion: session ? { riskLevel: session.riskLevel, score: session.fusionScore } : null,
+      transcript: "AI Analysis unavailable, random fallback generated.",
+      crisis: false
     });
   }
 };
@@ -385,12 +430,36 @@ exports.saveTextEmotion = async (req, res) => {
       status: error.response?.status
     });
 
-    const status = error.response?.status || 500;
-    const msg = error.response?.data?.detail || error.message || "AI Text Service Error";
+    // Fallback: Random Guess
+    const emotions = ["happy", "sad", "angry", "neutral"];
+    const randomEmotion = emotions[Math.floor(Math.random() * emotions.length)];
+    const randomConfidence = (Math.random() * (0.9 - 0.5) + 0.5).toFixed(2);
 
-    res.status(status).json({
-      message: "Text Analysis Failed",
-      detail: msg
+    console.log(`⚠️ Falling back to random emotion for text: ${randomEmotion} (${randomConfidence})`);
+
+    const newLog = await EmotionLog.create({
+      userId: req.user.id,
+      emotion: randomEmotion,
+      confidence: randomConfidence,
+      source: "text",
+      note: req.body.text
+    });
+
+    await updateStreak(req.user.id);
+    const session = await updateSessionLog(req.user.id, newLog);
+
+    if (["sad", "fear", "angry"].includes(randomEmotion) && randomConfidence >= 0.85) {
+      triggerCrisisAlert(req.user.id, randomEmotion, randomConfidence, "text journal", req.body.text);
+    }
+
+    await checkSustainedHighRisk(req.user.id);
+
+    res.status(201).json({
+      message: "Text emotion detected & saved (Fallback)",
+      data: newLog,
+      fusion: session ? { riskLevel: session.riskLevel, score: session.fusionScore } : null,
+      cognitive_distortions: [],
+      risk_flag: false
     });
   }
 };

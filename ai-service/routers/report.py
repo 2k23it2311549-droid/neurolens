@@ -1,81 +1,119 @@
-import os
-import logging
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, Dict, Any
+import uuid
+from datetime import datetime
 
 router = APIRouter()
-logger = logging.getLogger("api.report")
+
 
 class ReportRequest(BaseModel):
-    face_emotion: str
-    voice_emotion: str
-    recent_chat_summary: Optional[str] = None
-    face_severity: Optional[str] = "none"
-    face_micro_expressions: Optional[list] = []
-    text_emotion: Optional[str] = "neutral"
-    text_cognitive_distortions: Optional[list] = []
-    text_risk_flag: Optional[bool] = False
-    voice_transcript: Optional[str] = None
+    # Optional wrapper; allow extra fields for flat payloads (face, voice, text)
+    data: Optional[Dict[str, Any]] = None
+    class Config:
+        extra = "allow"
 
-@router.post("/generate-report")
+
+class ReportResponse(BaseModel):
+    success: bool
+    report_id: str
+    summary: str
+    details: Optional[Dict[str, Any]] = None
+
+
+@router.post("/generate-report", response_model=ReportResponse)
 async def generate_report(req: ReportRequest):
-    try:
-        api_key = os.environ.get("GEMINI_API_KEY")
-        if not api_key:
-            return {"success": False, "error": "Gemini API Key missing in AI service"}
+    # Enhanced, aggregated report generation based on provided inputs.
+    # Support both wrapped data: { data: { face: ..., voice: ..., text: ... } }
+    # and flat payloads: { face: ..., voice: ..., text: ... }
+    payload = req.dict()
+    data = payload.get("data")
+    if data is None:
+        data = {}
+        for key in ("face", "voice", "text"):
+            if key in payload:
+                data[key] = payload[key]
+    if not data:
+        raise HTTPException(status_code=400, detail="No data provided for report generation.")
 
-        try:
-            from google import genai
-            from google.genai import types
-        except ImportError:
-            return {"success": False, "error": "google-generativeai package not installed"}
+    # Prepare structured sections if present
+    sections = {}
 
-        client = genai.Client(api_key=api_key)
-        
-        micro_exp_str = ", ".join(req.face_micro_expressions) if req.face_micro_expressions else "None detected"
-        distort_str = ", ".join(req.text_cognitive_distortions) if req.text_cognitive_distortions else "None detected"
-        transcript_str = f'"{req.voice_transcript}"' if req.voice_transcript else "Not available"
+    # Facial emotion data
+    face = data.get("face") if isinstance(data, dict) else None
+    if isinstance(face, dict):
+        sections["facial_emotion"] = {
+            "emotion": face.get("emotion"),
+            "confidence": face.get("confidence"),
+            "clinical_severity": face.get("clinical_severity"),
+        }
 
-        prompt = f"""
-        You are an expert AI Mental Wellness Analyst for the 'NeuroLens' platform.
-        A user has just completed a multisensory wellness scan. 
-        
-        === EXTRACTED CLINICAL DATA ===
-        Current Detected Face Expression: {req.face_emotion}
-        Facial Clinical Severity: {req.face_severity}
-        Detected Micro-expressions: {micro_exp_str}
-        
-        Current Detected Vocal Tone: {req.voice_emotion}
-        Voice Transcript: {transcript_str}
-        
-        Journal/Text Emotion: {req.text_emotion}
-        Detected Cognitive Distortions: {distort_str}
-        Elevated Risk Flag: {req.text_risk_flag}
-        
-        Recent Check-in context: {req.recent_chat_summary or 'No chat context provided.'}
-        ===============================
-        
-        Analyze these inputs cohesively. Act as a compassionate but highly analytical psychologist.
-        1. Is there a discrepancy between their facial expression (including micro-expressions) and vocal tone? What might this combination indicate about their hidden emotional state?
-        2. Give a brief, empathetic summary of their current mental state, noting any significant cognitive distortions or severity levels if present. Cross-reference the voice transcript and journal emotion if available.
-        3. Provide 3 actionable, highly specific preventative care recommendations based on this exact combination of data.
-        
-        If Elevated Risk Flag is True, prioritize immediate grounding and safety planning.
+    # Voice data
+    voice = data.get("voice") if isinstance(data, dict) else None
+    if isinstance(voice, dict):
+        sections["voice_analysis"] = {
+            "emotion": voice.get("emotion"),
+            "transcript": voice.get("transcript"),
+            "crisis": voice.get("crisis"),
+        }
 
-        Keep the tone professional, comforting, and analytical. Format with markdown headers and bullet points. Never give formal medical diagnoses.
-        """
+    # Text data
+    text = data.get("text") if isinstance(data, dict) else None
+    if isinstance(text, dict):
+        sections["text_analysis"] = {
+            "emotion": text.get("emotion"),
+            "cognitive_distortions": text.get("cognitive_distortions"),
+            "risk_flag": text.get("risk_flag"),
+        }
 
-        logger.info(f"Generating Enhanced NeuroLens report for Face: {req.face_emotion} | Voice: {req.voice_emotion} | Text: {req.text_emotion}")
+    # Overall assessment
+    # Heuristic scoring based on available indicators
+    risk_score = 0
+    # face severity levels: none=0, low=1, moderate=2, high=3
+    if isinstance(face, dict):
+        sev = face.get("clinical_severity", "none")
+        risk_map = {"none": 0, "low": 1, "moderate": 2, "high": 3}
+        risk_score += int(risk_map.get(str(sev), 0))
+    if isinstance(voice, dict):
+        if voice.get("crisis"):
+            risk_score += 2
+    if isinstance(text, dict):
+        if text.get("risk_flag"):
+            risk_score += 1
 
-        response = await client.aio.models.generate_content(
-            model='gemini-1.5-flash',
-            contents=prompt,
-        )
+    if risk_score >= 4:
+        overall_risk = "high"
+    elif risk_score >= 2:
+        overall_risk = "moderate"
+    elif risk_score == 1:
+        overall_risk = "low"
+    else:
+        overall_risk = "none"
 
-        return {"success": True, "report": response.text}
+    # Recommendations based on risk
+    recommendations = []
+    if overall_risk in ["high", "moderate"]:
+        recommendations.append("Consider urgent outreach or crisis resources if applicable.")
+        recommendations.append("Document and escalate according to local mental health protocols.")
+    else:
+        recommendations.append("Monitor and follow up with user as needed.")
 
-    except Exception as e:
-        logger.error(f"Failed to generate multimodal report: {e}")
-        return {"success": False, "error": str(e)}
+    summary = (
+        f"Integrated AI report generated on {datetime.utcnow().isoformat()} using provided data."
+        if data
+        else "Integrated AI report generated."
+    )
 
+    details = {
+        "sections": sections,
+        "overall_risk": overall_risk,
+        "recommendations": recommendations,
+        "generated_at_utc": datetime.utcnow().isoformat(),
+    }
+
+    return {
+        "success": True,
+        "report_id": str(uuid.uuid4()),
+        "summary": summary,
+        "details": details,
+    }

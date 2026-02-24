@@ -1,38 +1,105 @@
-VSCode Quickstart: Gemini + Detection
+# 🧠 NeuroLens: Full Setup & Run Guide (GitHub Edition)
 
-- Install dependencies
-  - Frontend: cd frontend && npm ci
-  - Backend:  cd backend  && npm ci
+This guide walks you through every step to get NeuroLens running on your local machine after downloading or cloning it from GitHub.
 
-- Start both servers (in parallel)
-  - Two terminals:
-    1) cd frontend && npm start
-    2) cd backend  && npm start
-  - Or run in one go (requires 'concurrently'):
-    npx concurrently "bash -lc 'cd frontend && npm start'" "bash -lc 'cd backend && npm start'"
+**Author: Mohit Yadav**
 
-- Environment variables
-  - Windows PowerShell: $env:GEMINI_API_KEY="YOUR_KEY_HERE"
-  - Windows CMD: set GEMINI_API_KEY=YOUR_KEY_HERE
-  - Git Bash / WSL: export GEMINI_API_KEY=YOUR_KEY_HERE
+---
 
-- Quick checks (from any shell)
-  - Chat endpoint (Gemini-backed):
-    curl -X POST http://localhost:5000/api/chat -H "Content-Type: application/json" -d '{"message":"Hello","history":[]}'
-  - Face emotion: POST to /emotion/save with multipart image
-  - Voice emotion: POST to /emotion/voice with multipart audio
-  - Text emotion: POST to /emotion/text with JSON body: {"text":"...")}
+## � 1. Prerequisites (Do this first)
 
-- Linting and tests
-  - Frontend lint: cd frontend && npx eslint .
-  - Backend lint:  cd backend  && npx eslint .
-  - Frontend tests: cd frontend && npm test
-  - Backend tests:  cd backend  && npm test
+Before running the code, ensure your machine has the following tools installed:
 
-- Debugging in VS Code (optional)
-  - Create .vscode/launch.json and .vscode/tasks.json to run Backend/Frontend from VS Code.
-  - I can auto-generate these if you want; just say so.
+1.  **Node.js (v18+)**: Download from [nodejs.org](https://nodejs.org/).
+2.  **Python (3.10.x)**: 
+    *   **CRITICAL:** You must use Python 3.10 for the AI models.
+    *   Download from [python.org](https://www.python.org/downloads/windows/).
+    *   *Check version:* Open terminal and type `python --version`.
+3.  **MongoDB**: 
+    *   Download **MongoDB Community Server** and **MongoDB Compass**.
+    *   Ensure the service is running.
+4.  **VS Code Extensions**:
+    *   Install the **Python** extension by Microsoft.
 
-- Quick follow-ups
-  - If Gemini API key rotates, restart backend to pick up new key.
-  - Optional: add a lightweight smoke-test script and a CI job (GitHub Actions) to verify major paths on PRs.
+---
+
+## � 2. Initial Installation (First Time Only)
+
+Once you have the code on your machine, open the folder in VS Code and run these commands in the terminal:
+
+### A. Backend Dependencies
+```bash
+cd backend
+npm install
+```
+
+### B. Frontend Dependencies
+```bash
+cd frontend
+npm install
+```
+
+### C. AI Service Environment (Windows)
+```powershell
+cd ai-service
+# Create the virtual environment
+python -m venv venv310
+# Activate it
+.\venv310\Scripts\Activate.ps1
+# Install AI dependencies (Warning: This may take a few minutes)
+pip install -r requirements.txt
+```
+
+---
+
+## ⚙️ 3. Environment Configuration
+
+You must create `.env` files for the services to communicate.
+
+1.  **Backend Console**: 
+    *   Go to the `backend/` folder.
+    *   Copy `.env.example` and rename it to `.env`.
+    *   Update the `MONGODB_URI` with your connection string (or use the default local one).
+    *   Ensure `AI_SERVICE_URL=http://localhost:8001`.
+
+2.  **Frontend Console**:
+    *   Go to the `frontend/` folder.
+    *   Copy `.env.example` and rename it to `.env`.
+    *   Ensure `VITE_API_URL=http://localhost:5000/api`.
+
+---
+
+## 🚀 4. How to Run NeuroLens
+
+You have two main ways to start the entire system:
+
+### Option A: The One-Click Batch Script (Recommended for Windows)
+1.  Open your terminal in the root folder.
+2.  Run: `./run_all.bat`
+3.  This will open three separate command prompt windows for the AI Service, Backend, and Frontend.
+
+### Option B: VS Code Built-in Debugger
+1.  Press **F5** on your keyboard.
+2.  In the dropdown at the top, select **"Run All (NeuroLens)"**.
+3.  VS Code will automatically open three terminal tabs and start all services.
+
+---
+
+## 🔍 5. Verifying the Run
+
+If everything is successful, you can access the system at:
+- **Main Website (Frontend)**: [http://localhost:5173](http://localhost:5173)
+- **Backend API Server**: [http://localhost:5000](http://localhost:5000)
+- **AI Engine (Emotion API)**: [http://localhost:8001](http://localhost:8001)
+
+---
+
+## 💡 6. Common Issues
+
+*   **Port 8001 Busy**: If the AI service fails to start, make sure nothing else is using port 8001.
+*   **MongoDB Error**: If the backend says "Connection Failed", ensure your MongoDB service is "Running" in Windows Services.
+*   **Python Version**: If you get errors installing `torch` or `transformers`, double-check you are using Python 3.10 and not 3.11+.
+
+---
+
+**Made with ❤️ by Mohit Yadav**

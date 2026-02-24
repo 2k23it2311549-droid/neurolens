@@ -3,6 +3,8 @@
 ## Product Name
 NeuroLens
 
+**Author: Mohit Yadav**
+
 ## Product Type
 AI-Assisted Mental Health Risk Awareness & Support Website
 
@@ -145,11 +147,16 @@ User data handling:
 - Auto-delete after analysis
 - Clear retention policy page
 
-## 🔟 Technical Architecture (MVP)
-- **Frontend**: React + Tailwind, WebRTC (camera/mic), Web Audio API, Web Speech API (optional)
-- **Backend**: Node.js API, Python ML microservice (if needed), Secure AI inference endpoint
-- **AI Models**: Emotion recognition model (face), Audio emotion classifier, NLP sentiment classifier
-- **Hosting**: AWS / GCP secure environment, Rate limiting, API key restrictions
+## 10️⃣ Technical Architecture (MVP)
+- **Frontend**: React + Vite, Tailwind CSS, Lucide-React icons.
+- **Backend**: Node.js + Express.js, MongoDB + Mongoose.
+- **AI Service**: FastAPI + Python 3.10 microservice.
+- **AI Models**: 
+    - **Face**: HuggingFace `dima806/facial_emotions_image_detection`.
+    - **Voice**: OpenAI `Whisper` + `Wav2Vec2`.
+    - **Text**: HuggingFace `distilroberta-base`.
+- **Inference**: All AI inference is performed locally; no external API calls for sensitive biosignal data.
+- **Service Integration**: Services communicate over HTTP. AI service localized on port **8001**.
 
 ## 11️⃣ Non-Functional Requirements
 - Page load < 3s

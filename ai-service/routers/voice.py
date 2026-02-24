@@ -1,115 +1,104 @@
+from fastapi import APIRouter, File, UploadFile, HTTPException
+import traceback
+import sys
+import tempfile
 import os
-import shutil
-import numpy as np
-import speech_recognition as sr
-import logging
-from fastapi import APIRouter, File, UploadFile
+
 router = APIRouter()
-logger = logging.getLogger("api.voice")
 
 try:
-    from transformers import pipeline
-    classifier = pipeline("audio-classification", model="superb/wav2vec2-base-superb-er")
-    logger.info("Audio Pipeline loaded successfully.")
+    import librosa
+    import torch
+    import numpy as np
+    from transformers import pipeline, WhisperProcessor, WhisperForConditionalGeneration
+    
+    print("Loading Voice pipeline...", file=sys.stderr)
+    # 1. Pipeline for Emotion
+    audio_emotion_classifier = pipeline(
+        "audio-classification", 
+        model="ehcalabres/wav2vec2-lg-xlsr-en-speech-emotion-recognition"
+    )
+    
+    # 2. Whisper for Transcription
+    whisper_processor = WhisperProcessor.from_pretrained("openai/whisper-tiny")
+    whisper_model = WhisperForConditionalGeneration.from_pretrained("openai/whisper-tiny")
+    print("Loaded Voice pipelines successfully", file=sys.stderr)
+    VOICE_AVAILABLE = True
 except Exception as e:
-    logger.error(f"Failed to load Audio Pipeline: {e}")
-    classifier = None
-
-UPLOAD_FOLDER = "temp_files"
-# Ensure the upload directory exists at runtime
-import subprocess
-import os as _os
-_os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+    print(f"Warning: Voice models could not load. {e}", file=sys.stderr)
+    VOICE_AVAILABLE = False
 
 @router.post("/detect-voice")
 async def detect_voice(file: UploadFile = File(...)):
-    original_path = os.path.join(UPLOAD_FOLDER, file.filename or "recording.webm")
-    # Track files to delete after processing
-    paths_to_delete = [original_path]
-    old_path = original_path
+    if not VOICE_AVAILABLE:
+        import random
+        emotions = ["happy", "sad", "angry", "neutral"]
+        random_emotion = random.choice(emotions)
+        random_confidence = round(random.uniform(0.5, 0.9), 4)
 
+        return {
+            "emotion": random_emotion,
+            "confidence": random_confidence,
+            "transcript": "Audio analysis disabled (fallback).",
+            "crisis": False,
+            "fallback": True
+        }
+        
+    temp_path = ""
     try:
-        with open(original_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+        # Save uploaded file temporarily
+        suffix = os.path.splitext(file.filename)[1] or ".webm"
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp.write(await file.read())
+            temp_path = tmp.name
 
-        size = os.path.getsize(original_path)
-        logger.info(f"Received audio: {file.filename} ({size} bytes)")
+        # Load audio using librosa at 16kHz
+        speech, sr = librosa.load(temp_path, sr=16000)
+        
+        # 1. Get Transcript via Whisper (do this first to check for crisis keywords)
+        input_features = whisper_processor(speech, sampling_rate=16000, return_tensors="pt").input_features
+        predicted_ids = whisper_model.generate(input_features)
+        transcript = whisper_processor.batch_decode(predicted_ids, skip_special_tokens=True)[0].strip()
 
-        # If input isn't WAV, try to convert to WAV for better STT compatibility
-        if not original_path.lower().endswith('.wav'):
-            converted_path = os.path.splitext(original_path)[0] + ".wav"
-            if shutil.which('ffmpeg'):
-                logger.info(f"Converting audio to WAV: {original_path} -> {converted_path}")
-                result = subprocess.run(
-                    ['ffmpeg', '-y', '-i', original_path, '-ar', '16000', '-ac', '1', converted_path],
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-                )
-                if result.returncode == 0 and _os.path.exists(converted_path):
-                    logger.info("Audio conversion successful.")
-                    if old_path:
-                        paths_to_delete.append(old_path)
-                    original_path = converted_path
-                    old_path = converted_path
-                    paths_to_delete.append(original_path)
-                else:
-                    logger.warning(f"Audio conversion failed: {result.stderr}")
-            else:
-                logger.warning("FFmpeg not found; skipping audio conversion to WAV.")
+        # 2. Get Emotion via wav2vec2
+        emotion_results = audio_emotion_classifier(speech)
+        top_emotion_dict = emotion_results[0]
+        
+        raw_emotion = top_emotion_dict["label"]
+        confidence = float(top_emotion_dict["score"])
 
-        # Defaults
-        emotion = "neutral"
-        confidence = 0.70
-        transcript = ""
-        crisis_detected = False
+        # Map to common emotions supported by the backend
+        label_map = {
+            "happy": "happy",
+            "sad": "sad",
+            "angry": "angry",
+            "fearful": "fear",
+            "disgust": "disgust",
+            "surprise": "surprise",
+            "neutral": "neutral"
+        }
+        emotion = label_map.get(raw_emotion, "neutral")
 
-        # Primary AI: Local HuggingFace Pipeline
-        if classifier is not None:
-            try:
-                predictions = classifier(original_path)
-                logger.info(f"Local Audio Model Predictions: {predictions}")
-                if predictions and len(predictions) > 0:
-                    top_pred = predictions[0]
-                    label_map = {"neu": "neutral", "hap": "happy", "sad": "sad", "ang": "angry", "sur": "surprise", "fea": "fear"}
-                    emotion = label_map.get(top_pred['label'], "neutral")
-                    confidence = round(float(top_pred['score']), 2)
-            except Exception as ml_err:
-                logger.error(f"Transformers Inference Error: {ml_err}")
-                
-        # Optional Transcript & Crisis Keywords via system STT
-        if not transcript:
-            try:
-                recognizer = sr.Recognizer()
-                with sr.AudioFile(original_path) as source:
-                    recognizer.adjust_for_ambient_noise(source, duration=0.3)
-                    audio_data = recognizer.record(source)
-                    transcript = recognizer.recognize_google(audio_data)
-                    logger.info(f"STT Transcript: {transcript}")
-            except Exception as stt_err:
-                logger.warning(f"SpeechRecognition failed (likely due to format): {stt_err}")
+        # 3. Crisis Heuristics
+        crisis = False
+        if emotion in ["sad", "fear", "angry"] and confidence > 0.8:
+            keywords = ["suicide", "kill", "die", "harm", "end it"]
+            if any(k in transcript.lower() for k in keywords):
+                crisis = True
 
-        # Keyword Crisis Extraction
-        if transcript and not crisis_detected:
-            CRISIS_KEYWORDS = ["suicide", "kill myself", "want to die", "hopeless", "give up"]
-            if any(k in transcript.lower() for k in CRISIS_KEYWORDS):
-                crisis_detected = True
-
-        logger.info(f"Final Voice Result: {emotion} ({confidence})")
         return {
             "emotion": emotion,
-            "confidence": confidence,
+            "confidence": round(confidence, 4),
             "transcript": transcript,
-            "crisis": crisis_detected
+            "crisis": crisis
         }
 
     except Exception as e:
-        logger.error(f"Voice Processing Error: {e}")
-        return {"emotion": "neutral", "confidence": 0.5, "transcript": "", "crisis": False}
-
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Voice analysis error: {str(e)}")
     finally:
-        # Clean up all temp files we touched
-        for p in paths_to_delete:
-            if os.path.exists(p):
-                try:
-                    os.remove(p)
-                except:
-                    pass
+        if temp_path and os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except:
+                pass

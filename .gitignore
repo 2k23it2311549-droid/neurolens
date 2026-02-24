@@ -58,3 +58,9 @@ Desktop.ini
 *.njsproj
 *.sln
 *.sw?
+# Ignore Python virtual environments and frontend node_modules in CI-friendly setups
+ai-service/venv310/
+ai-service/venv/
+.venv/
+frontend/node_modules/
+**/__pycache__/
